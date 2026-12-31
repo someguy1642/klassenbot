@@ -1,0 +1,14 @@
+node_modules/
+auth/
+config.json
+config.json.*
+.env
+.env.*
+!.env.example
+data/teams-tokens.json
+data/teams-tokens.json.*
+data/last-post.json
+*.log
+*.bak
+*.tmp
+data/bot.lock
