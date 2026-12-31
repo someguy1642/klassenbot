@@ -26,9 +26,11 @@ process.on('uncaughtException', (e) => {
   setTimeout(() => process.exit(1), 500).unref?.();
 });
 
-let port = Number(process.env.PORT) || 3000;
+// Bot-Hosting.net vergibt den Port über SERVER_PORT, andere Hoster über PORT.
+const rawPort = process.env.SERVER_PORT || process.env.PORT;
+let port = Number(rawPort) || 3000;
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  logger.error(`Ungültiger PORT "${process.env.PORT}", nutze 3000.`);
+  logger.error(`Ungültiger Port "${rawPort}" (SERVER_PORT/PORT), nutze 3000.`);
   port = 3000;
 }
 
