@@ -277,3 +277,17 @@ Keine neuen Befehle, kein geändertes Verhalten – nur schneller und robuster:
 - **Einmalig in der Entra-App nötig:** Redirect-URI unter **„Mobile and desktop applications“** eintragen (Public Client, PKCE ohne Secret). Nicht „Web“ (verlangt Secret) und nicht „SPA“ (verlangt Browser-Origin). Anleitung oben unter „Browser-Login“. Achtung: Die Cloud-Shell-Adresse kann sich pro Session ändern; `http://localhost/api/teams/callback` ist lokal die stabile Variante (Port wird von Entra ignoriert).
 - **Sicherheit:** PKCE (S256) + einmaliger State (10 Min., serverseitig), Callback `/api/teams/callback` ohne Dashboard-Passwort, aber nur mit gültigem State wirksam; keine Tokens/Fehlerdetails in URLs oder Logs; Microsoft-Fehler (Admin-Consent, Conditional Access, Redirect-URI, falsche Plattform, MFA) werden auf Deutsch erklärt. Tokens wie bisher in `data/teams-tokens.json` (600), Refresh unverändert.
 - 6 neue Tests (PKCE/State, Redirect-URI-Validierung/-Ableitung inkl. Cloud Shell, Callback mit Mock-Token-Endpunkt, Fehlerfälle): **32/32 grün**.
+
+## Stoff-Dateien hochladen (Teams-Alternative, v11 / 1.8.0)
+
+Wenn die Schule den Teams-Login blockiert (Admin-Consent), geht es ohne Teams:
+
+1. Stoff-Datei in Teams herunterladen.
+2. Dashboard öffnen → **„📎 Stoff hochladen“** → Fach eintragen, optional Datum/Titel, Datei wählen, **Hochladen**.
+3. Die Klasse schreibt `!schularbeit` (oder `!schularbeit mathe`) und bekommt die Datei mit Download-Link.
+
+- Erlaubt: PDF, DOCX, PPTX, XLSX, TXT, MD, PNG, JPG, GIF, WEBP; max. **20 MB** pro Datei, insgesamt max. **350 MB** (Bot-Hosting Free hat 512 MB Platte inkl. Bot).
+- Dateien liegen persistent in `data/uploads/`, Metadaten in `data/uploads.json` (beides nicht im Git).
+- Download-Link: `/files/<32-stellige Zufalls-ID>` ohne Login, damit die Klasse ihn öffnen kann. Die ID ist unratbar, aber wer den Link hat, kann die Datei herunterladen – nur Stoff hochladen, der für die Klasse bestimmt ist.
+- Löschen im Dashboard in der Upload-Liste.
+- `PUBLIC_BASE_URL` auf die öffentliche Dashboard-Adresse setzen, damit der Bot absolute Links schickt.
