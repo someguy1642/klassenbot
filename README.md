@@ -167,6 +167,40 @@ Der Bot muss zur Post-Zeit (6:00) laufen. Optionen:
   pm2 save && pm2 startup
   ```
 
+### Bot-Hosting.net (gratis, kein Schlafen, Login bleibt)
+
+Gratis-Plan: 256 MB RAM, 512 MB persistente Platte, kein Idle-Sleep, keine Karte.
+Die WhatsApp-Kopplung (`auth/`) und `config.json` bleiben bei Neustarts erhalten –
+QR muss **nicht** neu gescannt werden. Einziger Haken: **alle 4 Tage** im
+Bot-Hosting-Dashboard unter „Billing“ auf **Renew** klicken, sonst wird der
+Server gestoppt/gelöscht (dann wäre auch der Login weg). Erinnerung setzen!
+
+Schritte:
+
+1. Auf [bot-hosting.net](https://bot-hosting.net) registrieren und einen
+   **Node.js**-Server (Free) erstellen. Node **22 oder 24** wählen
+   (Bot braucht Node ≥ 22).
+2. Code hochladen – entweder GitHub-Repo klonen
+   (`https://github.com/someguy1642/klassenbot`) oder die
+   `klassen-bot-v10.zip` entpackt per File Manager/SFTP hochladen.
+   **Achtung:** `data/schularbeiten.json` in der Zip ist leer – vorher eigene
+   Einträge sichern. `node_modules/`, `auth/` und `config.json` nicht hochladen.
+3. Startdatei/Startbefehl: `src/index.js` bzw. `npm start`
+   (= `node src/index.js`). Vorher einmal `npm install` laufen lassen
+   (macht das Panel je nach Vorlage automatisch).
+4. Env-Variable **`DASHBOARD_PASSWORD`** setzen (**Pflicht** – ohne Passwort
+   bindet das Dashboard nur an localhost und ist über die Bot-Hosting-Adresse
+   nicht erreichbar). Den Port vergibt Bot-Hosting über `SERVER_PORT`,
+   der Bot nutzt ihn automatisch; nichts eintragen.
+5. Server starten, Dashboard über die zugewiesene
+   `*.apps.bot-hosting.cloud`-Adresse öffnen, mit dem Passwort einloggen,
+   WhatsApp-QR scannen, WebUntis einrichten, Zielgruppe wählen, Testnachricht.
+6. **Alle 4 Tage Renew klicken** (Billing). Nach einem Renew/Neustart läuft
+   der Bot mit derselben Kopplung weiter.
+
+256 MB RAM sind knapp, reichen für diesen Bot aber aus (keine schweren
+Abhängigkeiten, kein Browser). Nicht parallel eine zweite Instanz starten.
+
 ### Render Free (Übergangslösung)
 
 `render.yaml` liegt bei: Repo auf GitHub → Render → New → Blueprint.
