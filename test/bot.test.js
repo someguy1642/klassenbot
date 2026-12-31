@@ -548,3 +548,14 @@ test('Auth-Fehler v9: deutsche Meldungen für Consent/Redirect/MFA', () => {
   assert.match(friendlyAuthError('', 'AADSTS50076 MFA required'), /Zwei-Faktor/);
   assert.match(friendlyAuthError('access_denied', ''), /abgebrochen/);
 });
+
+import { sanitizeFilename, validateUpload } from '../src/uploads.js';
+test('uploads: filename sanitization + type/size validation', () => {
+  assert.equal(sanitizeFilename('../../etc/passwd.pdf'), 'passwd.pdf');
+  assert.equal(validateUpload('Stoff.pdf', 100), '.pdf');
+  assert.throws(() => validateUpload('evil.exe', 100), /nicht erlaubt/);
+  assert.throws(() => validateUpload('big.pdf', 21 * 1024 * 1024), /zu groß/);
+  const msg = buildSchularbeitenMessage('', { items: [], today: new Date(), uploads: [{ name: 'Stoff.pdf', subject: 'Mathematik', url: 'https://example.invalid/files/abc' }] });
+  assert.match(msg, /Hochgeladener Stoff/);
+  assert.match(msg, /files\/abc/);
+});
