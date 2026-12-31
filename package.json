@@ -8,7 +8,7 @@
     "qrcode-terminal": "^0.12.0",
     "webuntis": "^2.2.1"
   },
-  "description": "WhatsApp Klassen-Bot: WebUntis-Ausfälle täglich um 6:00 in die Klassengruppe + Befehle",
+  "description": "WhatsApp Klassen-Bot: WebUntis-Ausf\u00e4lle t\u00e4glich um 6:00 in die Klassengruppe + Befehle",
   "engines": {
     "node": ">=22"
   },
@@ -20,5 +20,5 @@
     "test": "node --test \"test/*.test.js\""
   },
   "type": "module",
-  "version": "1.7.0"
+  "version": "1.8.0"
 }
