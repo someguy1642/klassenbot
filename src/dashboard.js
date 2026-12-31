@@ -16,6 +16,7 @@ import {
 import * as logger from './logger.js';
 import { getInstanceWarning } from './lock.js';
 import { createCsrfToken, checkCsrf } from './csrf.js';
+import { loadUploads, publicUpload, saveUpload, deleteUpload, getUpload, MAX_UPLOAD_BYTES } from './uploads.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -33,9 +34,10 @@ export function startDashboard(port) {
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'",
+      // Dashboard darf nur von der eigenen Projekt-Website eingebettet werden
+      // (iframe auf klassenbot.vercel.app), sonst nirgends (Clickjacking-Schutz).
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self' https://klassenbot.vercel.app",
     });
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
@@ -57,6 +59,7 @@ export function startDashboard(port) {
       // nicht durch das Dashboard-Passwort. Danach geht es per Redirect
       // aufs Dashboard, wo das Passwort wieder verlangt wird.
       if (req.method === 'GET' && req.path === '/api/teams/callback') return next();
+      if (req.method === 'GET' && /^\/files\/[a-f0-9]{32}$/.test(req.path)) return next(); // unratbare ID = Download-Zugang für die Klasse
       const ip = req.ip || req.socket.remoteAddress || '?';
       const rec = authFailures.get(ip);
       if (rec && rec.count >= 20 && Date.now() < rec.resetAt) {
@@ -103,6 +106,16 @@ export function startDashboard(port) {
     next();
   });
 
+  app.post('/api/uploads', express.raw({ type: '*/*', limit: MAX_UPLOAD_BYTES }), (req, res) => {
+    try {
+      const dec = (v) => { try { return decodeURIComponent(String(v || '')); } catch { return ''; } };
+      const up = saveUpload(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), {
+        filename: dec(req.headers['x-filename']), subject: dec(req.headers['x-subject']),
+        date: dec(req.headers['x-date']), title: dec(req.headers['x-title']),
+      });
+      res.json({ ok: true, upload: up });
+    } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
   app.use(express.json({ limit: '16kb' }));
 
   // Dashboard-Seite mit eingebettetem CSRF-Token ausliefern (statt statisch).
@@ -356,6 +369,17 @@ export function startDashboard(port) {
     }
   });
 
+  app.get('/api/uploads', (req, res) => res.json({ ok: true, uploads: loadUploads().map(publicUpload) }));
+  app.post('/api/uploads/delete', (req, res) => {
+    if (!deleteUpload(String(req.body?.id || ''))) return res.status(404).json({ ok: false, error: 'Datei nicht gefunden.' });
+    res.json({ ok: true, uploads: loadUploads().map(publicUpload) });
+  });
+  app.get('/files/:id', (req, res) => {
+    const u = getUpload(req.params.id);
+    if (!u) return res.status(404).send('Datei nicht gefunden.');
+    res.set({ 'Content-Type': u.contentType, 'Content-Disposition': `attachment; filename="${u.name.replace(/"/g, '')}"`, 'Cache-Control': 'private, max-age=3600' });
+    res.sendFile(u.file);
+  });
   app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Nicht gefunden.' }));
 
   // JSON-Fehler statt HTML-Stacktraces.
