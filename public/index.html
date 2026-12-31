@@ -145,6 +145,19 @@
   </section>
 
   <section class="card">
+    <h2>📎 Stoff hochladen (statt Teams)</h2>
+    <p class="hint">Datei aus Teams herunterladen und hier hochladen. <code>!schularbeit</code> zeigt sie der Klasse mit Download-Link. Erlaubt: PDF, DOCX, PPTX, XLSX, TXT, MD, Bilder, max. 20 MB. Der Link ist unratbar, aber wer ihn hat, kann die Datei öffnen.</p>
+    <div class="row">
+      <div><label for="upSubject">Fach *</label><input id="upSubject" placeholder="z. B. Mathematik"></div>
+      <div><label for="upDate">Schularbeits-Datum (optional)</label><input id="upDate" type="date"></div>
+    </div>
+    <label for="upTitle">Titel (optional)</label><input id="upTitle" placeholder="z. B. Stoff Kapitel 3">
+    <label for="upFile">Datei</label><input id="upFile" type="file" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.png,.jpg,.jpeg,.gif,.webp">
+    <button id="uploadBtn" disabled>Hochladen</button>
+    <div id="uploadList" class="hint" style="margin-top:10px">Lädt …</div>
+  </section>
+
+  <section class="card">
     <h2>💬 Befehle in der Gruppe</h2>
     <div id="commands"></div>
     <p class="hint">Schularbeiten stehen in <code>data/schularbeiten.json</code>, Stoff-Dateien kommen zusätzlich aus Teams (falls verbunden).</p>
@@ -199,7 +212,7 @@ if (csrfToken === '__CSRF_TOKEN__') csrfToken = ''; // statisch geöffnet, kein 
 
 async function api(path, opts={}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), opts.timeout || 20000);
   const headers = { ...(opts.headers || {}) };
   if ((opts.method || 'GET').toUpperCase() === 'POST' && csrfToken) {
     headers['X-CSRF-Token'] = csrfToken;
@@ -213,7 +226,7 @@ async function api(path, opts={}) {
 }
 
 function setButtonsEnabled() {
-  for (const id of ['resetWaBtn','searchBtn','saveWuBtn','previewBtn','refreshGroupsBtn','saveSchedBtn','testSendBtn','connectTeamsBtn','connectTeamsBrowserBtn','disconnectTeamsBtn','testTeamsBtn']) {
+  for (const id of ['resetWaBtn','searchBtn','saveWuBtn','previewBtn','refreshGroupsBtn','saveSchedBtn','testSendBtn','connectTeamsBtn','connectTeamsBrowserBtn','disconnectTeamsBtn','testTeamsBtn','uploadBtn']) {
     $(id).disabled = !loaded;
   }
 }
@@ -657,6 +670,40 @@ pollLoop(); logsLoop();
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { loadStatus(); loadLogs(); }
 });
+
+// --- Stoff-Uploads ---
+async function loadUploads() {
+  try {
+    const { uploads } = await api('/api/uploads');
+    const el = $('uploadList'); el.replaceChildren();
+    if (!uploads.length) { el.textContent = 'Noch keine Dateien hochgeladen.'; return; }
+    for (const u of uploads) {
+      const row = document.createElement('div');
+      const a = document.createElement('a'); a.href = u.url; a.textContent = (u.title || u.name);
+      const info = document.createElement('span');
+      info.textContent = ` – ${u.subject}${u.date ? ' · ' + u.date : ''} · ${(u.size/1024).toFixed(0)} KB `;
+      const del = document.createElement('button'); del.className='secondary'; del.textContent='Löschen'; del.style.margin='2px';
+      del.onclick = async () => { if (!confirm('Datei löschen?')) return;
+        try { await api('/api/uploads/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id:u.id})}); toast('Gelöscht'); loadUploads(); }
+        catch(e){ toast(e.message, true); } };
+      row.append(a, info, del); el.append(row);
+    }
+  } catch(e) { $('uploadList').textContent = 'Uploads konnten nicht geladen werden.'; }
+}
+$('uploadBtn').onclick = e => withButton(e.currentTarget, async () => {
+  const f = $('upFile').files[0];
+  if (!f) return toast('Bitte Datei wählen', true);
+  if (!$('upSubject').value.trim()) return toast('Bitte Fach angeben', true);
+  if (f.size > 20*1024*1024) return toast('Datei zu groß (max. 20 MB)', true);
+  try {
+    await api('/api/uploads', { method:'POST', timeout:120000, body:f, headers:{
+      'Content-Type': f.type || 'application/octet-stream',
+      'X-Filename': encodeURIComponent(f.name), 'X-Subject': encodeURIComponent($('upSubject').value.trim()),
+      'X-Date': encodeURIComponent($('upDate').value), 'X-Title': encodeURIComponent($('upTitle').value.trim()) }});
+    toast('Hochgeladen ✅'); $('upFile').value=''; loadUploads();
+  } catch(err) { toast('Upload-Fehler: ' + err.message, true); }
+});
+loadUploads();
 </script>
 </body>
 </html>
