@@ -7,6 +7,7 @@ import {
   fetchHolidays, holidaysOrEmpty, holidayOn, formatHoliday, buildFerienMessage,
 } from './webuntis.js';
 import { schularbeitFiles, teamsStatus } from './teams.js';
+import { loadUploads, uploadUrl } from './uploads.js';
 import * as logger from './logger.js';
 
 export const COMMANDS = [
@@ -336,9 +337,15 @@ function schularbeitLine(i, today) {
  * ohne Argument nur die nächste, mit Fach die nächste in dem Fach,
  * mit „alle“ alle kommenden. files = Teams-Dateien (optional).
  */
-export function buildSchularbeitenMessage(arg, { items, today, files = [], teamsError = false }) {
+export function buildSchularbeitenMessage(arg, { items, today, files = [], teamsError = false, uploads = [] }) {
   const upcoming = upcomingSchularbeiten(items, today);
   const lines = [];
+  const showUploads = () => {
+    if (uploads.length) {
+      lines.push('', '📎 *Hochgeladener Stoff:*');
+      for (const u of uploads.slice(0, 10)) lines.push(`• ${cleanText(u.title || u.name, 120)} (${cleanText(u.subject, 60)})\n  ${u.url}`);
+    }
+  };
   const showFiles = () => {
     if (files.length) {
       lines.push('', '📂 *Stoff aus Teams:*');
@@ -350,6 +357,7 @@ export function buildSchularbeitenMessage(arg, { items, today, files = [], teams
 
   if (!upcoming.length) {
     lines.push('📝 Keine kommenden Schularbeiten eingetragen. 🎉');
+    showUploads();
     return lines.join('\n');
   }
 
@@ -358,14 +366,14 @@ export function buildSchularbeitenMessage(arg, { items, today, files = [], teams
     lines.push('📝 *Kommende Schularbeiten:*', '');
     for (const i of upcoming.slice(0, 10)) lines.push(schularbeitLine(i, today));
     if (upcoming.length > 10) lines.push(`… und ${upcoming.length - 10} weitere.`);
-    showFiles();
+    showUploads(); showFiles();
     return lines.join('\n');
   }
 
   if (!a) {
     const next = upcoming[0];
     lines.push('📝 *Nächste Schularbeit:*', '', schularbeitLine(next, today));
-    showFiles();
+    showUploads(); showFiles();
     if (upcoming.length > 1) lines.push('', 'Alle anzeigen: !schularbeit alle · Bestimmtes Fach: !schularbeit mathe');
     return lines.join('\n');
   }
@@ -380,7 +388,7 @@ export function buildSchularbeitenMessage(arg, { items, today, files = [], teams
     return lines.join('\n');
   }
   lines.push(`📝 *Nächste Schularbeit in ${next.fach}:*`, '', schularbeitLine(next, today));
-  showFiles();
+  showUploads(); showFiles();
   return lines.join('\n');
 }
 
@@ -406,7 +414,12 @@ async function schularbeitenMessage(arg = '') {
       teamsError = !files.length && Boolean(teamsStatus().lastError);
     }
   }
-  return buildSchularbeitenMessage(arg, { items, today, files, teamsError });
+  const allUploads = loadUploads().map(u => ({ ...u, url: uploadUrl(u) }));
+  let uploads = [];
+  if (a === 'alle' || a === 'all') uploads = allUploads;
+  else if (!a) uploads = upcoming.length ? allUploads.filter(u => subjectMatches(u.subject, upcoming[0].fach) || subjectMatches(upcoming[0].fach, u.subject)) : allUploads.slice(0, 5);
+  else uploads = allUploads.filter(u => subjectMatches(u.subject, arg) || subjectMatches(arg, u.subject));
+  return buildSchularbeitenMessage(arg, { items, today, files, teamsError, uploads });
 }
 
 function editDistance(a, b) {
