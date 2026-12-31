@@ -12,3 +12,5 @@ data/last-post.json
 *.bak
 *.tmp
 data/bot.lock
+data/uploads/
+data/uploads.json
