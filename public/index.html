@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="__CSRF_TOKEN__">
+<title>Klassen-Bot Dashboard</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a222c; --text:#e6edf3; --muted:#8b98a5; --accent:#25d366; --border:#2d3a47; --err:#f85149; --warn:#e3b341; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; overflow-wrap:anywhere; }
+  .badge { padding:3px 10px; border-radius:99px; font-size:12px; background:var(--card); border:1px solid var(--border); }
+  .badge.ok { color:var(--accent); border-color:var(--accent); }
+  .badge.bad { color:var(--err); border-color:var(--err); }
+  .badge.warn { color:var(--warn); border-color:var(--warn); }
+  main { max-width:900px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; min-width:0; }
+  .card h2 { margin:0 0 12px; font-size:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:16px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:600px){ .row{grid-template-columns:1fr;} main{padding:12px;} header{padding:14px;} }
+  button { background:var(--accent); color:#062b16; border:0; padding:10px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:15px; margin-top:14px; }
+  button.secondary { background:transparent; color:var(--text); border:1px solid var(--border); }
+  button.danger { background:transparent; color:var(--err); border:1px solid var(--err); }
+  button:disabled { opacity:.5; cursor:default; }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; overflow-wrap:anywhere; }
+  .warnbox { display:none; margin-top:10px; padding:10px 12px; border:1px solid var(--warn); border-radius:8px; font-size:13px; overflow-wrap:anywhere; }
+  #qr { text-align:center; overflow-wrap:anywhere; }
+  #qr img { background:#fff; padding:10px; border-radius:12px; max-width:280px; width:100%; }
+  .days { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .days label { margin:0; }
+  .days input { position:absolute; opacity:0; width:1px; height:1px; }
+  .days span { display:inline-block; padding:6px 12px; border:1px solid var(--border); border-radius:99px; cursor:pointer; font-size:13px; color:var(--text); }
+  .days input:checked + span { background:var(--accent); color:#062b16; font-weight:600; }
+  .days input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+  pre { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; max-height:260px; overflow:auto; }
+  .log { font-size:12px; font-family:ui-monospace,monospace; }
+  .log .error { color:var(--err); } .log .warn { color:var(--warn); }
+  .switch { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:14px; color:var(--text); }
+  .switch input { width:auto; }
+  code { background:var(--bg); padding:1px 6px; border-radius:5px; overflow-wrap:anywhere; }
+  .schoolResults { display:grid; gap:8px; margin-top:10px; }
+  .schoolResults button { margin:0; text-align:left; background:var(--bg); color:var(--text); border:1px solid var(--border); font-weight:400; overflow-wrap:anywhere; }
+  .schoolResults button:hover { border-color:var(--accent); }
+  .schoolResults .addr { display:block; font-size:12px; color:var(--muted); margin-top:2px; }
+  .selectedSchool { margin-top:10px; padding:10px 12px; border:1px solid var(--accent); border-radius:8px; font-size:14px; display:none; overflow-wrap:anywhere; }
+  details { margin-top:14px; }
+  summary { cursor:pointer; font-size:13px; color:var(--muted); }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--card); border:1px solid var(--accent); padding:10px 18px; border-radius:99px; display:none; font-size:14px; max-width:calc(100vw - 24px); overflow-wrap:anywhere; z-index:10; }
+  #toast.error { border-color:var(--err); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Klassen-Bot Dashboard</h1>
+  <span class="badge" id="waBadge">WhatsApp: …</span>
+  <span class="badge" id="wuBadge">WebUntis: …</span>
+  <span class="badge warn" id="offlineBadge" style="display:none">Dashboard offline / lädt …</span>
+</header>
+<main>
+  <section class="card" id="qrCard">
+    <h2>📱 WhatsApp verbinden</h2>
+    <div id="qr"><p class="hint">Status wird geladen …</p></div>
+    <button class="danger" id="resetWaBtn" disabled>WhatsApp zurücksetzen / neu koppeln</button>
+    <p class="hint">Nur nötig, wenn der Bot ausgeloggt wurde oder kein QR-Code mehr kommt. Danach muss der QR-Code neu gescannt werden.</p>
+  </section>
+
+  <section class="card">
+    <h2>🏫 WebUntis</h2>
+    <div class="warnbox" id="envWarn"></div>
+    <label for="schoolSearch">Schule suchen (Name oder Ort)</label>
+    <div class="row">
+      <input id="schoolSearch" placeholder="z. B. Gymnasium Wien oder Kalksburg">
+      <button class="secondary" id="searchBtn" style="margin:0" disabled>🔍 Schule suchen</button>
+    </div>
+    <div class="schoolResults" id="schoolResults"></div>
+    <div class="selectedSchool" id="selectedSchool"></div>
+    <div class="row">
+      <div><label for="wuUser">Benutzername</label><input id="wuUser" autocomplete="username"></div>
+      <div><label for="wuPass">Passwort</label><input id="wuPass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+      <div><label for="wuClass">Klasse (z. B. 3A, leer = eigene Klasse)</label><input id="wuClass" placeholder="3A"></div>
+    </div>
+    <details>
+      <summary>Erweitert: Schul-Kurzname &amp; Server manuell</summary>
+      <div class="row">
+        <div><label for="wuSchool">Schul-Kurzname</label><input id="wuSchool" placeholder="wird von der Suche ausgefüllt"></div>
+        <div><label for="wuServer">Server</label><input id="wuServer" placeholder="z. B. hepta.webuntis.com"></div>
+      </div>
+      <p class="hint">Jede Schule hat einen eigenen Server (z. B. <code>hepta.webuntis.com</code>). Das nackte <code>webuntis.com</code> funktioniert nicht und gibt Fehler 405 – am besten einfach die Schulsuche oben nutzen. Wenn Schule/Server geändert werden, Passwort bitte neu eingeben.</p>
+    </details>
+    <p class="hint">Passwort wird nur lokal in <code>config.json</code> gespeichert. Leeres Passwortfeld = unverändert.</p>
+    <button id="saveWuBtn" disabled>WebUntis speichern</button>
+    <button class="secondary" id="previewBtn" disabled>Vorschau: Ausfälle heute</button>
+    <pre id="preview" style="display:none"></pre>
+  </section>
+
+  <section class="card">
+    <h2>👥 Zielgruppe &amp; täglicher Post</h2>
+    <label for="groupSelect">WhatsApp-Gruppe</label>
+    <select id="groupSelect"><option value="">– erst WhatsApp verbinden –</option></select>
+    <button class="secondary" id="refreshGroupsBtn" disabled>Gruppen neu laden</button>
+    <div class="row">
+      <div><label for="schedTime">Uhrzeit</label><input id="schedTime" type="time" value="06:00"></div>
+      <div>
+        <label>Wochentage</label>
+        <div class="days" id="days"></div>
+      </div>
+    </div>
+    <label class="switch"><input type="checkbox" id="schedEnabled" checked> Täglichen Post aktivieren (Europe/Vienna)</label>
+    <p class="hint">Keine Wochentage ausgewählt = kein täglicher Post.</p>
+    <button id="saveSchedBtn" disabled>Speichern</button>
+    <button class="secondary" id="testSendBtn" disabled>🧪 Testnachricht senden</button>
+  </section>
+
+  <section class="card">
+    <h2>🟣 Microsoft Teams (Schularbeits-Stoff)</h2>
+    <p class="hint">Verbindet den Bot mit Microsoft Teams/OneDrive, damit <code>!schularbeit</code> auch Stoff-Dateien aus Teams zeigt. Dafür braucht es eine eigene Azure-App (Anleitung in der README). Viele Schulen blockieren fremde Apps – dann bleibt <code>data/schularbeiten.json</code> der Weg.</p>
+    <div class="row">
+      <div><label for="teamsClientId">Client-ID (Azure-App)</label><input id="teamsClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
+      <div><label for="teamsTenantId">Tenant-ID (leer = organizations)</label><input id="teamsTenantId" placeholder="leer lassen, wenn unsicher"></div>
+    </div>
+    <div id="teamsStatus" class="hint" style="margin-top:10px" aria-live="polite">Status wird geladen …</div>
+    <div id="teamsCode" class="selectedSchool"></div>
+    <button id="connectTeamsBtn" disabled>Mit Microsoft verbinden</button>
+    <button id="connectTeamsBrowserBtn" disabled>Mit Microsoft verbinden (Browser-Login)</button>
+    <button class="secondary" id="disconnectTeamsBtn" disabled>Trennen</button>
+    <button class="secondary" id="testTeamsBtn" disabled>🧪 Stoff-Dateien suchen</button>
+    <details>
+      <summary>Browser-Login: Redirect-URI für die Entra-App</summary>
+      <p class="hint">Falls die Schule den Code-Login blockiert (Conditional Access), geht evtl. der Browser-Login. Dafür muss diese Redirect-URI in der Entra-App eingetragen sein: <strong>Authentifizierung → Plattform hinzufügen → „Mobile and desktop applications“ → Benutzerdefinierte Redirect-URIs</strong>. Nicht „Web“ (verlangt ein Secret) und nicht „SPA“. „Öffentliche Clientflows zulassen“ muss „Ja“ sein.</p>
+      <label for="teamsRedirectUri">Redirect-URI (genau so eintragen)</label>
+      <div class="row">
+        <input id="teamsRedirectUri" readonly>
+        <button class="secondary" id="copyRedirectBtn" style="margin:0">📋 Kopieren</button>
+      </div>
+      <p class="hint">Achtung Cloud Shell: Die Adresse (<code>3000-cs-…cloudshell.dev</code>) kann sich pro Session ändern – dann muss die neue URI zusätzlich in der App eingetragen werden. Stabiler ist <code>http://localhost:3000/api/teams/callback</code>, wenn der Bot lokal läuft (bei localhost ignoriert Entra den Port, <code>http://localhost/api/teams/callback</code> einzutragen reicht).</p>
+      <label for="teamsRedirectOverride">Redirect-URI manuell überschreiben (leer = automatisch)</label>
+      <input id="teamsRedirectOverride" placeholder="https://…/api/teams/callback">
+      <p class="hint">Nur nötig, wenn die automatische Adresse oben falsch ist. Wird beim Klick auf „Browser-Login“ gespeichert; leer lassen löscht den Override.</p>
+    </details>
+    <pre id="teamsFiles" style="display:none"></pre>
+  </section>
+
+  <section class="card">
+    <h2>💬 Befehle in der Gruppe</h2>
+    <div id="commands"></div>
+    <p class="hint">Schularbeiten stehen in <code>data/schularbeiten.json</code>, Stoff-Dateien kommen zusätzlich aus Teams (falls verbunden).</p>
+  </section>
+
+  <section class="card">
+    <h2>📜 Logs</h2>
+    <pre class="log" id="logs">…</pre>
+  </section>
+</main>
+<div id="toast" aria-live="polite"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const DAY_LABELS = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+let loaded = false;
+let currentConfig = null;
+let statusInFlight = false;
+let logsInFlight = false;
+let searchSeq = 0;
+let toastTimer = null;
+let lastQr = '';
+let lastQrHash = '';
+let lastQrDataUrl = null;
+let commandsLoaded = false;
+let pollFast = true; // schnell pollen nur bei QR/Login/offline
+let lastCommands = '';
+let lastLogs = '';
+const dirty = { webuntis:false, schedule:false, teams:false };
+
+$('days').replaceChildren(...[1,2,3,4,5,6,0].map(d => {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'checkbox'; input.value = d; input.className = 'dayBox';
+  const span = document.createElement('span'); span.textContent = DAY_LABELS[d];
+  label.append(input, span);
+  return label;
+}));
+
+function toast(msg, isError=false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = isError ? 'error' : '';
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.style.display = 'none', 3500);
+}
+
+// CSRF-Token: vom Server in die Seite eingebettet, bei POSTs als Header
+// mitschicken (nötig hinter Proxys wie Cloud Shell Web Preview).
+let csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+if (csrfToken === '__CSRF_TOKEN__') csrfToken = ''; // statisch geöffnet, kein Server
+
+async function api(path, opts={}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  const headers = { ...(opts.headers || {}) };
+  if ((opts.method || 'GET').toUpperCase() === 'POST' && csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken;
+  }
+  try {
+    const r = await fetch(path, { ...opts, headers, signal: controller.signal });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    return data;
+  } finally { clearTimeout(timer); }
+}
+
+function setButtonsEnabled() {
+  for (const id of ['resetWaBtn','searchBtn','saveWuBtn','previewBtn','refreshGroupsBtn','saveSchedBtn','testSendBtn','connectTeamsBtn','connectTeamsBrowserBtn','disconnectTeamsBtn','testTeamsBtn']) {
+    $(id).disabled = !loaded;
+  }
+}
+
+async function withButton(btn, fn) {
+  if (!loaded || btn.disabled) return;
+  btn.disabled = true;
+  try { await fn(); }
+  finally { btn.disabled = !loaded; }
+}
+
+async function postConfig(patch) {
+  const data = await api('/api/config', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(patch)
+  });
+  currentConfig = data.config;
+  toast('Gespeichert ✅');
+  return data.config;
+}
+
+async function searchSchools() {
+  const q = $('schoolSearch').value.trim();
+  const box = $('schoolResults');
+  if (q.length < 2) { toast('Bitte mindestens 2 Zeichen eingeben', true); return; }
+  const seq = ++searchSeq;
+  box.replaceChildren(Object.assign(document.createElement('p'), {className:'hint', textContent:'Suche läuft …'}));
+  $('searchBtn').disabled = true;
+  try {
+    const { schools } = await api('/api/untis/schools?q=' + encodeURIComponent(q));
+    if (seq !== searchSeq) return;
+    if (!Array.isArray(schools) || !schools.length) {
+      box.replaceChildren(Object.assign(document.createElement('p'), {className:'hint', textContent:'Keine Schule gefunden. Anderen Suchbegriff probieren (z. B. nur Ort oder Schulname).'}));
+      return;
+    }
+    const nodes = schools.slice(0,20).map(s => {
+      const b = document.createElement('button');
+      const name = document.createElement('span');
+      name.textContent = '🏫 ' + s.displayName;
+      const addr = document.createElement('span');
+      addr.className = 'addr';
+      addr.textContent = [s.address, s.loginName, s.server].filter(Boolean).join(' · ');
+      b.append(name, addr);
+      b.onclick = () => selectSchool(s);
+      return b;
+    });
+    if (schools.length > 20) {
+      nodes.push(Object.assign(document.createElement('p'), {className:'hint', textContent:`… und ${schools.length-20} weitere. Suche verfeinern, falls deine Schule fehlt.`}));
+    }
+    box.replaceChildren(...nodes);
+  } catch (e) {
+    if (seq !== searchSeq) return;
+    box.replaceChildren(Object.assign(document.createElement('p'), {className:'hint', textContent:'⚠️ ' + e.message}));
+  } finally {
+    if (seq === searchSeq) $('searchBtn').disabled = !loaded;
+  }
+}
+
+function selectSchool(s) {
+  dirty.webuntis = true;
+  $('wuSchool').value = s.loginName || '';
+  $('wuServer').value = s.server || '';
+  $('schoolResults').replaceChildren();
+  const el = $('selectedSchool');
+  el.style.display = 'block';
+  el.textContent = `✅ Ausgewählt: ${s.displayName} (${s.loginName} @ ${s.server}) – jetzt Benutzername/Passwort eintragen und speichern.`;
+  toast('Schule ausgewählt ✅');
+}
+
+async function saveWebUntis(silent=false) {
+  if (!loaded) throw new Error('Dashboard lädt noch.');
+  if (!$('wuSchool').value.trim() || !$('wuServer').value.trim()) {
+    toast('Bitte zuerst die Schule über die Suche auswählen 🏫', true);
+    throw new Error('Schule/Server fehlt – bitte Schulsuche nutzen.');
+  }
+  const before = {
+    school:$('wuSchool').value, server:$('wuServer').value, user:$('wuUser').value,
+    pass:$('wuPass').value, cls:$('wuClass').value
+  };
+  await postConfig({ webuntis:{
+    school:before.school.trim(), server:before.server.trim(), username:before.user.trim(),
+    password:before.pass, className:before.cls.trim()
+  }});
+  if ($('wuPass').value === before.pass) $('wuPass').value = '';
+  const unchanged = $('wuSchool').value===before.school && $('wuServer').value===before.server &&
+    $('wuUser').value===before.user && $('wuClass').value===before.cls;
+  if (unchanged) dirty.webuntis = false;
+  $('selectedSchool').style.display = 'none';
+  if (!silent) loadStatus();
+}
+
+async function saveSchedule() {
+  if (!loaded) return;
+  const groupJid = $('groupSelect').value;
+  const weekdays = [...document.querySelectorAll('.dayBox:checked')].map(b => Number(b.value));
+  if ($('schedEnabled').checked && weekdays.length && !groupJid) {
+    toast('Bitte zuerst eine Zielgruppe wählen.', true); return;
+  }
+  await postConfig({
+    whatsapp:{ groupJid },
+    schedule:{ enabled:$('schedEnabled').checked, time:$('schedTime').value || '06:00', weekdays, timezone:'Europe/Vienna' }
+  });
+  dirty.schedule = false;
+  loadStatus();
+}
+
+async function preview() {
+  const el = $('preview'); el.style.display='block'; el.textContent='Speichere & lade WebUntis …';
+  try {
+    await saveWebUntis(true);
+    el.textContent = (await api('/api/preview')).message;
+  } catch(e) { el.textContent = '⚠️ ' + e.message; }
+}
+
+function fillForm(cfg) {
+  if (!dirty.webuntis) {
+    $('wuSchool').value = cfg.webuntis?.school || '';
+    $('wuServer').value = cfg.webuntis?.server || '';
+    $('wuUser').value = cfg.webuntis?.username || '';
+    $('wuClass').value = cfg.webuntis?.className || '';
+    if (cfg.webuntis?.school && cfg.webuntis?.server) {
+      const el = $('selectedSchool');
+      el.style.display = 'block';
+      el.textContent = `🏫 Gespeicherte Schule: ${cfg.webuntis.school} @ ${cfg.webuntis.server}`;
+    }
+  }
+  if (!dirty.teams) {
+    $('teamsClientId').value = cfg.teams?.clientId || '';
+    $('teamsTenantId').value = cfg.teams?.tenantId || '';
+    $('teamsRedirectOverride').value = cfg.teams?.redirectUri || '';
+  }
+  $('wuPass').placeholder = cfg.webuntis?.passwordSet ? '•••••••• (gesetzt)' : 'Passwort eingeben';
+  if (!dirty.schedule) {
+    $('schedTime').value = cfg.schedule?.time || '06:00';
+    $('schedEnabled').checked = cfg.schedule?.enabled !== false;
+    const days = Array.isArray(cfg.schedule?.weekdays) ? cfg.schedule.weekdays : [1,2,3,4,5];
+    document.querySelectorAll('.dayBox').forEach(b => b.checked = days.includes(Number(b.value)));
+  }
+  const envWarn = $('envWarn');
+  if (cfg.configFromEnv) {
+    envWarn.style.display = 'block';
+    envWarn.textContent = '⚠️ CONFIG_JSON ist gesetzt: Dashboard-Änderungen werden bei jedem Neustart von CONFIG_JSON überschrieben.';
+  } else if (!envWarn.textContent.startsWith('⚠️ Es läuft')) envWarn.style.display = 'none';
+}
+
+function fillGroups(groups, selected) {
+  const sel = $('groupSelect');
+  const wanted = dirty.schedule ? sel.value : selected;
+  const signature = JSON.stringify([groups, wanted]);
+  if (sel.dataset.signature === signature && document.activeElement === sel) return;
+  const options = [];
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = groups.length ? '– Gruppe wählen –' : '– keine Gruppen gefunden (Bot muss Mitglied sein) –';
+  options.push(placeholder);
+  for (const g of groups) {
+    const o = document.createElement('option');
+    o.value = g.jid;
+    o.textContent = g.subject || g.jid;
+    options.push(o);
+  }
+  if (wanted && !groups.some(g => g.jid === wanted)) {
+    const o = document.createElement('option');
+    o.value = wanted;
+    o.textContent = 'Gespeicherte Gruppe (gerade nicht in Liste)';
+    options.push(o);
+  }
+  sel.replaceChildren(...options);
+  sel.value = wanted || '';
+  sel.dataset.signature = signature;
+}
+
+function renderQr(wa) {
+  const key = [wa.status, wa.qrDataUrl || '', wa.me || ''].join('|');
+  if (key === lastQr) return;
+  lastQr = key;
+  const box = $('qr');
+  if (wa.status === 'qr' && wa.qrDataUrl) {
+    const img = document.createElement('img');
+    img.src = wa.qrDataUrl; img.alt = 'WhatsApp QR-Code';
+    const p = document.createElement('p'); p.className='hint';
+    p.textContent = 'Mit dem Bot-Handy scannen: WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät verknüpfen. Der Code erneuert sich automatisch.';
+    box.replaceChildren(img,p);
+  } else if (wa.status === 'connected') {
+    const p = document.createElement('p');
+    p.textContent = `✅ Verbunden als ${wa.me || ''}. Bot in die Klassengruppe einladen und unten als Zielgruppe wählen.`;
+    box.replaceChildren(p);
+  } else {
+    const messages = {
+      loggedOut:'❌ WhatsApp ausgeloggt. Bitte unten zurücksetzen und QR-Code neu scannen.',
+      forbidden:'❌ WhatsApp-Zugriff verweigert (evtl. gesperrt). Nummer/WhatsApp-App prüfen.',
+      replaced:'⚠️ Eine andere Bot-Instanz hat die Verbindung übernommen. Nur eine Instanz darf laufen.',
+      authError:'❌ WhatsApp-Kopplungsdaten kaputt. Bitte unten zurücksetzen und neu koppeln.',
+      connecting:'Verbindet …', disconnected:'Getrennt – neuer Verbindungsversuch läuft …'
+    };
+    const p = document.createElement('p'); p.className='hint';
+    p.textContent = messages[wa.status] || ('Status: ' + wa.status);
+    box.replaceChildren(p);
+  }
+}
+
+function fillTeams(t) {
+  const el = $('teamsStatus');
+  if (!t) { el.textContent=''; return; }
+  el.textContent = t.connected
+    ? `✅ Verbunden${t.account ? ' als ' + t.account : ''}`
+    : t.pending
+      ? '⏳ Warte auf Code-Eingabe bei Microsoft …'
+      : t.lastError
+        ? '⚠️ ' + t.lastError
+        : t.configured
+          ? 'Nicht verbunden – auf „Mit Microsoft verbinden“ klicken.'
+          : 'Nicht eingerichtet – Client-ID eintragen (Anleitung in der README).';
+  const codeEl = $('teamsCode');
+  if (t.pending?.userCode) showTeamsCode(t.pending);
+  else if (!t.pending) codeEl.style.display = 'none';
+  // Redirect-URI für den Browser-Login anzeigen: Override gewinnt, sonst
+  // ist location.origin am genauesten (Server sieht hinter dem Cloud-
+  // Shell-Proxy nur 127.0.0.1), sonst die Server-Ableitung.
+  const override = $('teamsRedirectOverride').value.trim();
+  const ownOrigin = location.origin && location.origin !== 'null'
+    ? location.origin + '/api/teams/callback' : '';
+  const uri = override || ownOrigin || t.redirectUri || '';
+  const uriEl = $('teamsRedirectUri');
+  if (uri && uriEl.value !== uri && document.activeElement !== uriEl) uriEl.value = uri;
+}
+
+function showTeamsCode(login) {
+  const codeEl = $('teamsCode');
+  codeEl.style.display = 'block';
+  const p = document.createElement('p'); p.style.margin='0';
+  p.append(document.createTextNode('🔐 Code eingeben auf '));
+  let uri = 'https://microsoft.com/devicelogin';
+  try {
+    const u = new URL(login.verificationUri || uri);
+    if (u.protocol === 'https:' && /(^|\.)microsoft\.com$/.test(u.hostname)) uri = u.href;
+  } catch {}
+  const a = document.createElement('a');
+  a.href = uri; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent=uri; a.style.color='var(--accent)';
+  const strong = document.createElement('strong');
+  strong.textContent = login.userCode || ''; strong.style.fontSize='20px';
+  p.append(a, document.createElement('br'), document.createTextNode('Code: '), strong,
+    document.createElement('br'),
+    document.createTextNode('Mit dem Schul-Microsoft-Konto anmelden. Danach hier warten – Status aktualisiert sich automatisch.'));
+  codeEl.replaceChildren(p);
+}
+
+async function loadStatus() {
+  if (statusInFlight || document.hidden) return;
+  statusInFlight = true;
+  try {
+    const params = new URLSearchParams();
+    if (commandsLoaded) params.set('commands', '0');
+    if (lastQrHash) params.set('qrHash', lastQrHash);
+    const s = await api('/api/status?' + params);
+    loaded = true;
+    if (s.csrfToken) csrfToken = s.csrfToken;
+    if (s.whatsapp?.qrUnchanged) s.whatsapp.qrDataUrl = lastQrDataUrl;
+    else { lastQrDataUrl = s.whatsapp?.qrDataUrl || null; lastQrHash = s.whatsapp?.qrHash || ''; }
+    if (Array.isArray(s.commands)) commandsLoaded = true;
+    // Schnell pollen nur, solange sich was tut (QR, Verbinden, Teams-Login).
+    pollFast = !loaded || s.whatsapp?.status !== 'connected' || Boolean(s.teams?.pending) || Boolean(s.teams?.browserPending);
+    if (s.instanceWarning) {
+      const w = $('envWarn');
+      w.style.display = 'block';
+      w.textContent = s.instanceWarning;
+    }
+    $('offlineBadge').style.display = 'none';
+    setButtonsEnabled();
+    currentConfig = s.config;
+    const wa = s.whatsapp || {};
+    const labels = { connected:'WhatsApp: verbunden ✅', qr:'WhatsApp: QR scannen 📱', connecting:'WhatsApp: verbindet …', disconnected:'WhatsApp: getrennt ❌', loggedOut:'WhatsApp: ausgeloggt ❌', forbidden:'WhatsApp: verweigert ❌', replaced:'WhatsApp: andere Instanz ⚠️', authError:'WhatsApp: Kopplung kaputt ❌' };
+    $('waBadge').textContent = labels[wa.status] || ('WhatsApp: ' + wa.status);
+    $('waBadge').className = 'badge ' + (wa.status==='connected' ? 'ok' : ['disconnected','loggedOut','forbidden','authError'].includes(wa.status) ? 'bad' : 'warn');
+    $('wuBadge').textContent = 'WebUntis: ' + (s.webuntisConfigured ? 'konfiguriert ✅' : 'nicht konfiguriert');
+    $('wuBadge').className = 'badge ' + (s.webuntisConfigured ? 'ok' : 'bad');
+    renderQr(wa);
+    fillForm(s.config || {});
+    fillTeams(s.teams);
+    fillGroups(Array.isArray(wa.groups) ? wa.groups : [], s.config?.whatsapp?.groupJid || '');
+    const commands = Array.isArray(s.commands) ? s.commands : null;
+    const sig = commands ? JSON.stringify(commands) : lastCommands;
+    if (commands && sig !== lastCommands) {
+      lastCommands = sig;
+      $('commands').replaceChildren(...commands.map(c => {
+        const p=document.createElement('p'); const code=document.createElement('code');
+        code.textContent=c.cmd; p.append(code, document.createTextNode(' – ' + c.desc)); return p;
+      }));
+    }
+  } catch(e) {
+    pollFast = true;
+    $('offlineBadge').style.display = 'inline-block';
+    $('offlineBadge').textContent = loaded ? 'Dashboard gerade nicht erreichbar' : 'Dashboard lädt / Server startet …';
+  } finally { statusInFlight = false; }
+}
+
+async function loadLogs() {
+  if (logsInFlight || document.hidden) return;
+  logsInFlight = true;
+  try {
+    const { logs } = await api('/api/logs?limit=100');
+    const sig = JSON.stringify(logs);
+    if (sig === lastLogs) return;
+    lastLogs = sig;
+    const el = $('logs');
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.replaceChildren(...(Array.isArray(logs) && logs.length ? logs.map(l => {
+      const span=document.createElement('span'); span.className=l.level || '';
+      span.textContent = `[${new Date(l.time).toLocaleTimeString('de-AT')}] ${l.msg}`;
+      return span;
+    }) : [document.createTextNode('Noch keine Logs.')]));
+    // Zeilenumbrüche zwischen Log-Einträgen
+    [...el.childNodes].forEach((n,i)=>{ if(i) el.insertBefore(document.createTextNode('\n'), n); });
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  } catch {} finally { logsInFlight = false; }
+}
+
+for (const id of ['wuUser','wuPass','wuClass','wuSchool','wuServer']) {
+  $(id).addEventListener('input', () => dirty.webuntis = true);
+  $(id).addEventListener('change', () => dirty.webuntis = true);
+}
+for (const id of ['teamsClientId','teamsTenantId','teamsRedirectOverride']) {
+  $(id).addEventListener('input', () => dirty.teams = true);
+  $(id).addEventListener('change', () => dirty.teams = true);
+}
+for (const id of ['groupSelect','schedTime','schedEnabled']) {
+  $(id).addEventListener('input', () => dirty.schedule = true);
+  $(id).addEventListener('change', () => dirty.schedule = true);
+}
+document.querySelectorAll('.dayBox').forEach(el => el.addEventListener('change', () => dirty.schedule = true));
+$('schoolSearch').addEventListener('input', () => {
+  searchSeq++;
+  $('schoolResults').replaceChildren();
+});
+$('schoolSearch').addEventListener('keydown', e => { if (e.key === 'Enter') searchSchools(); });
+
+$('searchBtn').onclick = searchSchools;
+$('saveWuBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try { await saveWebUntis(); } catch(err) { toast('Fehler: ' + err.message, true); }
+});
+$('previewBtn').onclick = e => withButton(e.currentTarget, preview);
+$('saveSchedBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try { await saveSchedule(); } catch(err) { toast('Fehler: ' + err.message, true); }
+});
+$('testSendBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try {
+    if (dirty.schedule) await saveSchedule();
+    await api('/api/test-send', {method:'POST'});
+    toast('Testnachricht gesendet 🧪');
+  } catch(err) { toast('Fehler: ' + err.message, true); }
+  loadLogs();
+});
+$('refreshGroupsBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try { await api('/api/groups/refresh', {method:'POST'}); await loadStatus(); }
+  catch(err) { toast('Fehler: ' + err.message, true); }
+});
+$('resetWaBtn').onclick = e => withButton(e.currentTarget, async () => {
+  if (!confirm('WhatsApp-Kopplung wirklich löschen und neu koppeln?')) return;
+  try {
+    await api('/api/whatsapp/reset', {method:'POST'});
+    lastQr=''; toast('WhatsApp zurückgesetzt – neuer QR-Code folgt.');
+    await loadStatus();
+  } catch(err) { toast('Fehler: ' + err.message, true); }
+});
+$('connectTeamsBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try {
+    const r = await api('/api/teams/connect', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({clientId:$('teamsClientId').value.trim(), tenantId:$('teamsTenantId').value.trim()})
+    });
+    showTeamsCode(r);
+    dirty.teams = false;
+  } catch(err) { toast('Teams-Fehler: ' + err.message, true); }
+});
+$('connectTeamsBrowserBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try {
+    const r = await api('/api/teams/connect-browser', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        clientId:$('teamsClientId').value.trim(),
+        tenantId:$('teamsTenantId').value.trim(),
+        redirectUriOverride:$('teamsRedirectOverride').value.trim(),
+        redirectUri:(location.origin && location.origin !== 'null')
+          ? location.origin + '/api/teams/callback' : ''
+      })
+    });
+    dirty.teams = false;
+    if (!r.authorizeUrl) throw new Error('Keine Login-Adresse vom Server erhalten.');
+    toast('Weiter zu Microsoft …');
+    location.href = r.authorizeUrl;
+  } catch(err) { toast('Teams-Fehler: ' + err.message, true); }
+});
+$('copyRedirectBtn').onclick = async () => {
+  const uri = $('teamsRedirectUri').value;
+  if (!uri) { toast('Noch keine Redirect-URI geladen.', true); return; }
+  try {
+    await navigator.clipboard.writeText(uri);
+    toast('Redirect-URI kopiert 📋');
+  } catch {
+    $('teamsRedirectUri').select();
+    toast('Bitte manuell kopieren (ausgewählt).');
+  }
+};
+$('disconnectTeamsBtn').onclick = e => withButton(e.currentTarget, async () => {
+  try {
+    await api('/api/teams/disconnect', {method:'POST'});
+    $('teamsCode').style.display='none'; toast('Teams getrennt'); await loadStatus();
+  } catch(err) { toast('Fehler: ' + err.message, true); }
+});
+$('testTeamsBtn').onclick = e => withButton(e.currentTarget, async () => {
+  const el=$('teamsFiles'); el.style.display='block'; el.textContent='Suche in Teams …';
+  try {
+    const { files } = await api('/api/teams/files?q=Schularbeit');
+    el.textContent = Array.isArray(files) && files.length
+      ? files.map(f => `• ${f.name}\n  ${f.url}`).join('\n')
+      : 'Keine Dateien gefunden.';
+  } catch(err) { el.textContent='⚠️ '+err.message; }
+});
+
+// Rückkehr vom Microsoft-Browser-Login (/?teams=ok|error): Meldung zeigen
+// und Parameter aus der URL entfernen. Die genaue Fehlermeldung steht im
+// Teams-Status (lastError) und in den Logs.
+{
+  const teamsParam = new URLSearchParams(location.search).get('teams');
+  if (teamsParam === 'ok') toast('Teams verbunden ✅');
+  else if (teamsParam === 'error') toast('Teams-Browser-Login fehlgeschlagen – Meldung steht bei Microsoft Teams / in den Logs.', true);
+  if (teamsParam) history.replaceState(null, '', location.pathname);
+}
+setButtonsEnabled();
+// Adaptives Polling statt fix alle 3s: schnell (2,5s) nur bei QR/Login/
+// offline, sonst ruhig (Status 10s, Logs 15s). Spart Requests + Akku,
+// ohne dass QR-Code oder Status spürbar später erscheinen.
+async function pollLoop() {
+  await loadStatus();
+  setTimeout(pollLoop, pollFast ? 2500 : 10000);
+}
+async function logsLoop() {
+  await loadLogs();
+  setTimeout(logsLoop, pollFast ? 5000 : 15000);
+}
+pollLoop(); logsLoop();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { loadStatus(); loadLogs(); }
+});
+</script>
+</body>
+</html>
